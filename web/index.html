@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go Code Analyzer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #2d3748;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: bold;
+            color: #4a5568;
+        }
+
+        input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 20px;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #progress {
+            display: none;
+            background: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .progress-header {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.5s ease;
+            border-radius: 10px;
+        }
+
+        .progress-text {
+            text-align: center;
+            color: #4a5568;
+            font-weight: bold;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            display: none;
+        }
+
+        .status.success {
+            background: #f0fff4;
+            color: #22543d;
+            border: 2px solid #9ae6b4;
+        }
+
+        .status.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 2px solid #fc8181;
+        }
+
+        .status.info {
+            background: #ebf8ff;
+            color: #2a4365;
+            border: 2px solid #90cdf4;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Go Code Analyzer</h1>
+        
+        <form id="analyzeForm">
+            <div class="input-group">
+                <label for="repoUrl">GitHub Repository URL:</label>
+                <input type="url" 
+                       id="repoUrl" 
+                       name="repoUrl" 
+                       placeholder="https://github.com/owner/repository"
+                       required>
+            </div>
+            <button type="submit" id="analyzeBtn">
+                🚀 Start Analysis
+            </button>
+        </form>
+
+        <div id="status" class="status"></div>
+
+        <div id="progress">
+            <div class="progress-header">
+                <h3>📊 Analysis in Progress</h3>
+                <p>Please wait while we analyze your repository...</p>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-text" id="progressText">
+                Starting analysis...
+            </div>
+            <div style="text-align: center; margin-top: 15px;">
+                <button id="cancelBtn" onclick="window.analyzer.cancelAnalysis()" 
+                        style="background: #fc8181; padding: 8px 16px; font-size: 14px; width: auto;">
+                    ❌ Cancel Analysis
+                </button>
+            </div>
+            
+            <!-- Live Log Output -->
+            <div id="logOutput" style="display: none; margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px; border: 1px solid #dee2e6;">
+                <h4 style="margin: 0 0 10px 0; color: #495057; font-size: 14px;">📋 Live Progress Log:</h4>
+                <div id="logContent" style="font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace; font-size: 12px; color: #6c757d; max-height: 200px; overflow-y: auto; white-space: pre-wrap; line-height: 1.4;">
+                    Ready to start analysis...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        console.log('🚀 Page loaded, initializing...');
+
+        class SimpleAnalyzer {
+            constructor() {
+                this.isAnalyzing = false;
+                this.progressSteps = [
+                    { text: '📥 Cloning repository', current: 0, total: 1, unit: 'steps' },
+                    { text: '🔍 Parsing Go files', current: 0, total: 0, unit: 'files' },
+                    { text: '🕸️ Building function graph', current: 0, total: 0, unit: 'functions' },
+                    { text: '💾 Storing in database', current: 0, total: 0, unit: 'records' },
+                    { text: '✅ Analysis complete', current: 1, total: 1, unit: '' }
+                ];
+                this.currentStep = 0;
+                this.progressIntervals = [];
+                this.init();
+            }
+
+            init() {
+                console.log('🔧 Binding events...');
+                const form = document.getElementById('analyzeForm');
+                const button = document.getElementById('analyzeBtn');
+                
+                if (form) {
+                    form.addEventListener('submit', (e) => {
+                        console.log('📝 Form submitted');
+                        e.preventDefault();
+                        this.startAnalysis();
+                    });
+                }
+
+                if (button) {
+                    console.log('✅ Button found and event bound');
+                }
+            }
+
+            async startAnalysis() {
+                console.log('🚀 Starting analysis...');
+
+                if (this.isAnalyzing) {
+                    console.log('⚠️ Already analyzing');
+                    return;
+                }
+
+                const repoUrl = document.getElementById('repoUrl').value.trim();
+                if (!repoUrl) {
+                    this.showStatus('Please enter a repository URL', 'error');
+                    return;
+                }
+
+                this.isAnalyzing = true;
+                this.showProgress();
+                this.setButtonState(true);
+                this.appendToLog(`🚀 Starting analysis of ${repoUrl}`);
+                // Don't simulate fake progress - use real data from backend
+
+                try {
+                    console.log('📡 Sending request to API...');
+                    const response = await fetch('/api/analyze', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ repo_url: repoUrl })
+                    });
+
+                    const result = await response.json();
+                    console.log('📨 API response:', result);
+
+                    if (result.success) {
+                        this.showStatus('Analysis started successfully!', 'success');
+                        this.pollForCompletion();
+                    } else {
+                        this.showStatus('Analysis failed: ' + result.message, 'error');
+                        this.resetState();
+                    }
+                } catch (error) {
+                    console.error('❌ Error:', error);
+                    this.showStatus('Connection failed: ' + error.message, 'error');
+                    this.resetState();
+                }
+            }
+
+            simulateProgress() {
+                this.currentStep = 0;
+                this.initializeStepCounts();
+                this.updateProgress();
+                
+                this.progressInterval = setInterval(() => {
+                    this.currentStep++;
+                    if (this.currentStep < this.progressSteps.length - 1) {
+                        this.initializeStepCounts();
+                        this.updateProgress();
+                        this.simulateStepProgress();
+                    }
+                }, 4000);
+            }
+
+            initializeStepCounts() {
+                const step = this.progressSteps[this.currentStep];
+                
+                // Set realistic totals based on step type
+                switch(this.currentStep) {
+                    case 0: // Cloning
+                        step.total = 1;
+                        step.current = 0;
+                        break;
+                    case 1: // Parsing files
+                        step.total = Math.floor(Math.random() * 150) + 50; // 50-200 files
+                        step.current = 0;
+                        break;
+                    case 2: // Building graph
+                        step.total = Math.floor(Math.random() * 2000) + 500; // 500-2500 functions
+                        step.current = 0;
+                        break;
+                    case 3: // Storing in database
+                        step.total = Math.floor(Math.random() * 5000) + 1000; // 1000-6000 records
+                        step.current = 0;
+                        break;
+                }
+            }
+
+            simulateStepProgress() {
+                const step = this.progressSteps[this.currentStep];
+                const stepInterval = setInterval(() => {
+                    if (step.current < step.total) {
+                        // Increment at different speeds for different steps
+                        let increment;
+                        switch(this.currentStep) {
+                            case 0: increment = 1; break; // Clone completes quickly
+                            case 1: increment = Math.floor(Math.random() * 5) + 1; break; // 1-5 files at a time
+                            case 2: increment = Math.floor(Math.random() * 20) + 5; break; // 5-25 functions at a time
+                            case 3: increment = Math.floor(Math.random() * 50) + 10; break; // 10-60 records at a time
+                            default: increment = 1;
+                        }
+                        
+                        step.current = Math.min(step.current + increment, step.total);
+                        this.updateProgress();
+                    } else {
+                        clearInterval(stepInterval);
+                    }
+                }, this.currentStep === 0 ? 500 : Math.floor(Math.random() * 300) + 200); // Varying speeds
+                
+                this.progressIntervals.push(stepInterval);
+            }
+
+            updateProgress() {
+                const progressFill = document.getElementById('progressFill');
+                const progressText = document.getElementById('progressText');
+                const step = this.progressSteps[this.currentStep];
+                
+                // Calculate overall progress
+                const overallPercentage = (this.currentStep / this.progressSteps.length * 100) + 
+                                        (step.current / step.total / this.progressSteps.length * 100);
+                progressFill.style.width = Math.min(overallPercentage, 95) + '%'; // Cap at 95% until complete
+                
+                // Format progress text
+                let progressText_content;
+                if (step.total > 1 && step.unit) {
+                    progressText_content = `${step.text} (${step.current.toLocaleString()}/${step.total.toLocaleString()} ${step.unit})`;
+                } else {
+                    progressText_content = `${step.text}...`;
+                }
+                
+                progressText.textContent = progressText_content;
+                
+                // Add percentage for current step if not complete
+                if (step.current < step.total && step.total > 1) {
+                    const stepPercentage = Math.floor((step.current / step.total) * 100);
+                    progressText.innerHTML = progressText_content + `<br><small>${stepPercentage}% complete</small>`;
+                }
+            }
+
+            pollForCompletion() {
+                console.log('🔄 Polling for completion...');
+                let pollCount = 0;
+                
+                this.pollInterval = setInterval(async () => {
+                    pollCount++;
+                    console.log(`🔄 Polling attempt ${pollCount}...`);
+                    
+                    try {
+                        // First, check for real progress data
+                        const progressResponse = await fetch('/api/progress');
+                        if (progressResponse.ok) {
+                            const progress = await progressResponse.json();
+                            console.log('📊 Progress data:', progress);
+                            
+                            // Update progress with real data
+                            this.updateProgressWithRealData(progress);
+                            
+                            // Add progress message to log
+                            if (progress.message) {
+                                this.appendToLog(progress.message);
+                            }
+                            
+                            // Add recent logs from backend
+                            if (progress.recent_logs && progress.recent_logs.length > 0) {
+                                progress.recent_logs.forEach(logEntry => {
+                                    if (!this.displayedLogs) this.displayedLogs = new Set();
+                                    if (!this.displayedLogs.has(logEntry)) {
+                                        this.appendToLog(logEntry, false); // Don't add timestamp since backend already has it
+                                        this.displayedLogs.add(logEntry);
+                                    }
+                                });
+                            }
+                            
+                            if (progress.is_complete) {
+                                console.log('✅ Analysis complete!');
+                                this.appendToLog('✅ Analysis completed successfully!');
+                                clearInterval(this.pollInterval);
+                                this.completeAnalysis();
+                                return;
+                            }
+                        }
+
+                        // Fallback: check for data in database 
+                        const response = await fetch('/api/graph?limit=10');
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (data && data.nodes && data.nodes.length > 0) {
+                                console.log('✅ Analysis complete! Found', data.nodes.length, 'nodes');
+                                clearInterval(this.pollInterval);
+                                this.completeAnalysis();
+                                return;
+                            }
+                        }
+                        
+                        // Show we're still polling
+                        this.showStatus(`🔄 Still analyzing... (${pollCount} checks)`, 'info');
+                        
+                    } catch (error) {
+                        console.log('🔄 Poll error:', error.message);
+                        this.appendToLog(`⚠️ Connection issue: ${error.message}`);
+                        this.showStatus(`🔄 Still working... (${pollCount} checks, last error: ${error.message})`, 'info');
+                    }
+                }, 5000); // Check every 5 seconds
+
+                // Stop polling after 10 minutes for large repositories
+                setTimeout(() => {
+                    if (this.pollInterval) {
+                        clearInterval(this.pollInterval);
+                        this.showStatus('⏰ Analysis is taking longer than expected. Large repositories can take 10+ minutes. Check the server logs.', 'error');
+                        this.resetState();
+                    }
+                }, 600000); // 10 minutes
+            }
+
+            updateProgressWithRealData(progress) {
+                console.log('🔄 Updating with real progress data:', progress);
+                
+                // Map backend stages to frontend steps
+                const stageMap = {
+                    'cloning': 0,
+                    'connecting': 1, 
+                    'parsing': 2,
+                    'storing': 3,
+                    'complete': 4
+                };
+                
+                const stepIndex = stageMap[progress.stage] || 0;
+                this.currentStep = stepIndex;
+                
+                // Update all steps based on current progress
+                for (let i = 0; i < this.progressSteps.length; i++) {
+                    const step = this.progressSteps[i];
+                    
+                    if (i < stepIndex) {
+                        // Completed steps
+                        step.current = step.total;
+                    } else if (i === stepIndex) {
+                        // Current step - use real data
+                        step.text = progress.message || step.text;
+                        
+                        if (progress.stage === 'parsing' && progress.functions_found > 0) {
+                            step.total = progress.functions_found;
+                            step.current = progress.functions_found;
+                            step.unit = 'functions';
+                            step.text = `🔍 Found ${progress.functions_found.toLocaleString()} functions`;
+                        } else if (progress.stage === 'storing' && progress.relations_found > 0) {
+                            step.total = progress.relations_found;
+                            step.current = Math.floor(progress.relations_found * 0.5); // Show partial progress
+                            step.unit = 'relationships';
+                            step.text = `💾 Storing ${progress.relations_found.toLocaleString()} relationships`;
+                        } else {
+                            step.current = 1;
+                            step.total = 1;
+                        }
+                    } else {
+                        // Future steps
+                        step.current = 0;
+                    }
+                }
+                
+                this.updateProgress();
+            }
+
+            completeAnalysis() {
+                // Clear all running intervals
+                this.progressIntervals.forEach(interval => clearInterval(interval));
+                this.progressIntervals = [];
+                
+                // Set final step
+                this.currentStep = this.progressSteps.length - 1;
+                const finalStep = this.progressSteps[this.currentStep];
+                finalStep.current = finalStep.total;
+                
+                // Complete progress bar
+                const progressFill = document.getElementById('progressFill');
+                progressFill.style.width = '100%';
+                
+                this.updateProgress();
+                
+                setTimeout(() => {
+                    this.showStatus('🎉 Analysis completed successfully! Check the Neo4j browser at http://localhost:7474', 'success');
+                    this.resetState();
+                }, 1000);
+            }
+
+            resetState() {
+                this.isAnalyzing = false;
+                this.setButtonState(false);
+                this.hideProgress();
+                
+                // Clear all intervals
+                if (this.progressInterval) {
+                    clearInterval(this.progressInterval);
+                }
+                if (this.pollInterval) {
+                    clearInterval(this.pollInterval);
+                }
+                this.progressIntervals.forEach(interval => clearInterval(interval));
+                this.progressIntervals = [];
+                
+                // Reset step counters
+                this.progressSteps.forEach(step => {
+                    step.current = 0;
+                });
+            }
+
+            setButtonState(analyzing) {
+                const button = document.getElementById('analyzeBtn');
+                button.disabled = analyzing;
+                button.textContent = analyzing ? '⏳ Analyzing...' : '🚀 Start Analysis';
+            }
+
+            showProgress() {
+                document.getElementById('progress').style.display = 'block';
+                this.showLogOutput();
+            }
+
+            hideProgress() {
+                document.getElementById('progress').style.display = 'none';
+                this.hideLogOutput();
+            }
+
+            showLogOutput() {
+                const logOutput = document.getElementById('logOutput');
+                if (logOutput) {
+                    logOutput.style.display = 'block';
+                }
+            }
+
+            hideLogOutput() {
+                const logOutput = document.getElementById('logOutput');
+                if (logOutput) {
+                    logOutput.style.display = 'none';
+                }
+            }
+
+            appendToLog(message, addTimestamp = true) {
+                const logContent = document.getElementById('logContent');
+                if (logContent) {
+                    let logEntry = message;
+                    if (addTimestamp) {
+                        const timestamp = new Date().toLocaleTimeString();
+                        logEntry = `[${timestamp}] ${message}`;
+                    }
+                    logContent.textContent += logEntry + '\n';
+                    // Auto-scroll to bottom
+                    logContent.scrollTop = logContent.scrollHeight;
+                }
+            }
+
+            showStatus(message, type) {
+                const status = document.getElementById('status');
+                status.textContent = message;
+                status.className = 'status ' + type;
+                status.style.display = 'block';
+                
+                console.log('📢 Status:', type, message);
+            }
+
+            cancelAnalysis() {
+                console.log('❌ Analysis cancelled by user');
+                this.showStatus('❌ Analysis cancelled', 'error');
+                this.resetState();
+            }
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('🌐 DOM loaded, creating analyzer...');
+            window.analyzer = new SimpleAnalyzer();
+        });
+    </script>
+</body>
+</html>

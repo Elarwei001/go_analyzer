@@ -1,0 +1,42 @@
+# Go Analyzer - Git Ignore File
+
+# Exclude cloned source repositories
+../source/
+source/
+
+# Go build artifacts
+analyzer-web
+analyzer
+*.exe
+
+# Go module cache
+go.sum
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Neo4j data (if running locally)
+data/
+plugins/
+import/
+
+# Environment files
+.env
+.env.local

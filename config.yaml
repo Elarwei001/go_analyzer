@@ -1,0 +1,20 @@
+# Go Analyzer Configuration
+database:
+  neo4j:
+    uri: "neo4j://localhost:7687"
+    username: "neo4j"
+    password: "password"
+    database: "neo4j"
+
+analyzer:
+  source_dir: "../source"
+  
+web:
+  port: "8080"
+  host: "localhost"
+
+# Analysis settings
+parsing:
+  max_complexity_threshold: 50
+  skip_test_files: false
+  skip_vendor_dirs: true
