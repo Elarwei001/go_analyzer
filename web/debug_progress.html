@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Progress Test</title>
+    <style>
+        .progress-container {
+            margin: 20px;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 10px;
+        }
+        .btn {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+            display: none;
+        }
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .progress {
+            margin: 20px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            display: none;
+        }
+        .step {
+            padding: 10px;
+            margin: 5px 0;
+            background: #e9ecef;
+            border-radius: 5px;
+        }
+        .step.active {
+            background: #007bff;
+            color: white;
+        }
+        .step.completed {
+            background: #28a745;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="progress-container">
+        <h2>Debug Progress Test</h2>
+        
+        <button id="testBtn" class="btn">Test Progress Display</button>
+        <button id="testApiBtn" class="btn">Test API Call</button>
+        <button id="testPollBtn" class="btn">Test Progress Polling</button>
+        
+        <div id="status" class="status"></div>
+        
+        <div id="progress" class="progress">
+            <h3>Analysis Progress</h3>
+            <div class="step" id="step-clone">📥 Cloning</div>
+            <div class="step" id="step-parse">🔍 Parsing</div>
+            <div class="step" id="step-semantic">🧠 AI Analysis</div>
+            <div class="step" id="step-store">💾 Storing</div>
+            <p id="progressText">Ready...</p>
+        </div>
+    </div>
+
+    <script>
+        class DebugProgress {
+            constructor() {
+                this.isProcessing = false;
+                this.init();
+            }
+
+            init() {
+                document.getElementById('testBtn').addEventListener('click', () => {
+                    this.testProgressDisplay();
+                });
+                
+                document.getElementById('testApiBtn').addEventListener('click', () => {
+                    this.testApiCall();
+                });
+                
+                document.getElementById('testPollBtn').addEventListener('click', () => {
+                    this.testProgressPolling();
+                });
+            }
+
+            testProgressDisplay() {
+                console.log('Testing progress display...');
+                this.showStatus('Testing progress display...', 'info');
+                this.showProgress();
+                
+                // Simulate progress updates
+                setTimeout(() => this.updateProgress({stage: 'cloning', message: 'Cloning repository...'}), 1000);
+                setTimeout(() => this.updateProgress({stage: 'parsing', message: 'Parsing files...'}), 3000);
+                setTimeout(() => this.updateProgress({stage: 'semantic_analysis', message: 'AI Analysis...'}), 5000);
+                setTimeout(() => this.updateProgress({stage: 'storing', message: 'Storing data...'}), 7000);
+            }
+
+            async testApiCall() {
+                console.log('Testing API call...');
+                this.showStatus('Testing API call...', 'info');
+                
+                try {
+                    const response = await fetch('http://localhost:8081/api/progress');
+                    const data = await response.json();
+                    console.log('API Response:', data);
+                    this.showStatus('API Response: ' + JSON.stringify(data, null, 2), 'success');
+                } catch (error) {
+                    console.error('API Error:', error);
+                    this.showStatus('API Error: ' + error.message, 'error');
+                }
+            }
+
+            testProgressPolling() {
+                console.log('Testing progress polling...');
+                this.showStatus('Testing progress polling...', 'info');
+                this.showProgress();
+                
+                const pollInterval = setInterval(async () => {
+                    try {
+                        const response = await fetch('http://localhost:8081/api/progress');
+                        if (response.ok) {
+                            const progress = await response.json();
+                            console.log('Polled progress:', progress);
+                            this.updateProgress(progress);
+                            
+                            if (progress.is_complete) {
+                                clearInterval(pollInterval);
+                                this.showStatus('Analysis completed!', 'success');
+                            }
+                        }
+                    } catch (error) {
+                        console.log('Polling error:', error);
+                        this.showStatus('Polling error: ' + error.message, 'error');
+                    }
+                }, 2000);
+                
+                // Stop after 30 seconds
+                setTimeout(() => {
+                    clearInterval(pollInterval);
+                    this.showStatus('Polling stopped after 30 seconds', 'info');
+                }, 30000);
+            }
+
+            updateProgress(progress) {
+                console.log('Updating progress:', progress);
+                
+                const stageMap = {
+                    'cloning': 'step-clone',
+                    'connecting': 'step-parse', 
+                    'parsing': 'step-parse',
+                    'semantic_analysis': 'step-semantic',
+                    'storing': 'step-store'
+                };
+
+                const currentStepId = stageMap[progress.stage];
+                if (currentStepId) {
+                    // Mark all previous steps as completed
+                    const steps = document.querySelectorAll('.step');
+                    let foundCurrent = false;
+                    
+                    steps.forEach(step => {
+                        if (step.id === currentStepId) {
+                            foundCurrent = true;
+                            step.classList.add('active');
+                            step.classList.remove('completed');
+                        } else if (!foundCurrent) {
+                            step.classList.add('completed');
+                            step.classList.remove('active');
+                        } else {
+                            step.classList.remove('active', 'completed');
+                        }
+                    });
+                }
+
+                const progressText = document.getElementById('progressText');
+                if (progressText) {
+                    progressText.textContent = progress.message || 'Processing...';
+                }
+            }
+
+            showProgress() {
+                console.log('Showing progress...');
+                const progressDiv = document.getElementById('progress');
+                if (progressDiv) {
+                    progressDiv.style.display = 'block';
+                    console.log('Progress div is now visible');
+                } else {
+                    console.error('Progress div not found!');
+                }
+            }
+
+            showStatus(message, type) {
+                console.log('Showing status:', message, type);
+                const statusDiv = document.getElementById('status');
+                if (statusDiv) {
+                    statusDiv.textContent = message;
+                    statusDiv.className = `status ${type}`;
+                    statusDiv.style.display = 'block';
+                } else {
+                    console.error('Status div not found!');
+                }
+            }
+        }
+
+        // Initialize when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            console.log('DOM loaded, initializing debug...');
+            window.debugProgress = new DebugProgress();
+        });
+    </script>
+</body>
+</html>

@@ -5,28 +5,30 @@ import (
 	"fmt"
 	"log"
 	"os"
+
+	"go-analyzer/api_service"
+	"go-analyzer/domain/analysis"
+	"go-analyzer/domain/demo"
+	"go-analyzer/domain/requirements"
+	"go-analyzer/repo"
+	"go-analyzer/shared"
 )
 
 func main() {
 	var (
 		mode       = flag.String("mode", "cli", "Mode to run: cli or web")
 		repoURL    = flag.String("repo", "", "GitHub repository URL to analyze (CLI mode)")
-		configPath = flag.String("config", "config.yaml", "Path to configuration file")
+		configPath = flag.String("config", "config/config.yaml", "Path to configuration file")
 		webPort    = flag.String("port", "", "Web server port (overrides config)")
 	)
 	flag.Parse()
 
 	// Load configuration from YAML file
-	config, err := LoadConfig(*configPath)
+	config, err := shared.LoadConfig(*configPath)
 	if err != nil {
 		log.Printf("Warning: Could not load config file %s: %v", *configPath, err)
 		log.Println("Using default configuration...")
-		config = &Config{}
-		config.Analyzer.SourceDir = "../source"
-		config.Database.Neo4j.URI = "neo4j://localhost:7687"
-		config.Database.Neo4j.Username = "neo4j"
-		config.Database.Neo4j.Password = "password"
-		config.Web.Port = "8080"
+		config = shared.DefaultConfig()
 	}
 	
 	// Override web port if provided via command line
@@ -34,7 +36,17 @@ func main() {
 		config.Web.Port = *webPort
 	}
 
-	analyzer := NewAnalyzer(config)
+	// Initialize repository factory
+	repoFactory := repo.NewRepositoryFactory(
+		config.Database.Neo4j.URI,
+		config.Database.Neo4j.Username,
+		config.Database.Neo4j.Password,
+	)
+
+	// Initialize domain services
+	analyzer := analysis.NewAnalyzer(config, repoFactory)
+	reqProcessor := requirements.NewRequirementProcessor(config)
+	demoGenerator := demo.NewDemoGenerator(repoFactory, config)
 
 	switch *mode {
 	case "web":
@@ -43,13 +55,14 @@ func main() {
 		fmt.Printf("Open http://localhost:%s in your browser\n", config.Web.Port)
 		
 		// Test Neo4j connection
-		if err := analyzer.graphDB.Connect(); err != nil {
+		if err := repoFactory.Connect(); err != nil {
 			log.Fatalf("Failed to connect to Neo4j: %v", err)
 		}
 		// Close test connection - each analysis will create its own connection
-		analyzer.graphDB.Close()
-		
-		server := NewWebServer(analyzer, config.Web.Port)
+		repoFactory.Close()
+
+		// Start web server with domain services
+		server := api_service.NewWebServer(analyzer, reqProcessor, demoGenerator, config.Web.Port)
 		if err := server.Start(); err != nil {
 			log.Fatalf("Web server failed: %v", err)
 		}
@@ -69,7 +82,8 @@ func main() {
 		fmt.Println("Analysis completed successfully!")
 
 	default:
-		fmt.Printf("Invalid mode: %s. Use 'cli' or 'web'\n", *mode)
+		fmt.Printf("Unknown mode: %s\n", *mode)
+		flag.PrintDefaults()
 		os.Exit(1)
 	}
 }
